@@ -796,24 +796,15 @@ async function openOneDriveData(interactive = false) {
     const response = await graphRequest(`/me/drive/special/approot:/${ONE_DRIVE_FILE_NAME}`, {}, interactive);
     item = await response.json();
   } catch (error) {
-    if (error.status !== 404) throw error;
-    const initialData = { schemaVersion: 1, months: {} };
-    const response = await graphRequest(`/me/drive/special/approot:/${ONE_DRIVE_FILE_NAME}:/content`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(initialData, null, 2)
-    }, interactive);
-    item = await response.json();
-    state.data = initialData;
-    await saveAllToIndexedDB();
-    showToast('Arquivo meu-financeiro.json criado em Apps/Meu Financeiro no OneDrive', 'success');
+    if (error.status === 404) {
+      throw new Error('Não encontrei meu-financeiro.json em OneDrive/Aplicativos/MEU FINANCEIRO. Crie ou envie esse arquivo para a pasta e tente conectar novamente.');
+    }
+    throw error;
   }
   if (!item?.id) throw new Error('O OneDrive não retornou a identificação do arquivo');
   state.oneDriveItemId = item.id;
   if (item.size === 0) {
-    state.data = { schemaVersion: 1, months: {} };
-    await writeToFile();
-    await saveAllToIndexedDB();
+    throw new Error('O arquivo meu-financeiro.json está vazio. Preencha-o com os dados do sistema antes de conectar.');
   } else {
     await readOneDriveData(item.id, interactive);
   }
