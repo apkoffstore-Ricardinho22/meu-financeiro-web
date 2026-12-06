@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Meu Financeiro",
   "short_name": "Financeiro",
-  "description": "Controle financeiro pessoal offline-first com sincronização via OneDrive",
+  "description": "Controle financeiro pessoal offline-first com sincronização via OneDrive ou Google Drive",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

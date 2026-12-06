@@ -1,24 +1,15 @@
-# Meu Financeiro — GitHub Pages
+# Meu Financeiro
 
-O aplicativo não envia dados financeiros ao GitHub. Para sincronizar com o OneDrive, use o aplicativo de sincronização do OneDrive no computador e selecione o arquivo local sincronizado `OneDrive/Aplicativos/MEU FINANCEIRO/meu-financeiro.json` pelo botão **Conectar OneDrive**. O navegador lê e grava diretamente nesse arquivo; o OneDrive sincroniza as alterações com a nuvem.
+Aplicativo financeiro offline-first. Os dados permanecem no arquivo `meu-financeiro.json` escolhido pelo usuário; o projeto não envia dados financeiros ao GitHub.
 
-## Publicar no GitHub Pages
+## Sincronização com OneDrive ou Google Drive
 
-1. Envie todos os arquivos desta pasta para a raiz do repositório `meu-financeiro-web`.
-2. Em **Settings → Pages**, escolha **Deploy from a branch**, a branch `main` e a pasta `/ (root)`.
-3. Ative o GitHub Pages e confirme a URL publicada.
+- **Web:** abra o site no Chrome ou Edge e use **Conectar nuvem** para selecionar `meu-financeiro.json`. A página tem acesso direto pelo seletor do navegador. No computador, selecione o arquivo dentro de uma pasta sincronizada pelo OneDrive ou Google Drive para que as alterações sejam enviadas ao serviço correspondente.
+- **Android:** instale o Google Drive e/ou OneDrive e entre na conta desejada. Toque em **Conectar nuvem** e escolha `meu-financeiro.json` pelo seletor de documentos do Android; a seleção do provedor depende dos aplicativos instalados no telefone.
+- Use **Atualizar do Drive** ou **Sincronizar nuvem** para buscar as alterações. O aplicativo grava no documento selecionado quando você altera os dados.
 
-## Conectar o arquivo do OneDrive
+O arquivo deve conter JSON válido com `schemaVersion: 1` e `months`. Para iniciar sem lançamentos, use `{"schemaVersion":1,"months":{}}`. Não é necessário Client ID nem serviço pago: a seleção é concedida pelo sistema ou navegador para o documento escolhido. Na versão web, o Google Drive deve estar sincronizado localmente no dispositivo; o site não faz login OAuth direto no Google Drive.
 
-1. Confirme que o OneDrive está instalado e sincronizando a pasta `Aplicativos/MEU FINANCEIRO` neste computador.
-2. Crie ali o arquivo `meu-financeiro.json` (ou copie o arquivo de dados existente).
-3. Abra o site no Chrome ou Edge, clique em **Conectar OneDrive** e escolha esse arquivo. Quando o navegador perguntar, permita acesso de leitura e gravação.
-4. As alterações feitas no sistema são gravadas no arquivo selecionado. O botão **Atualizar do OneDrive** recarrega o arquivo. Depois de fechar e reabrir o site, selecione o arquivo novamente.
+## GitHub Pages
 
-Não é necessário cadastrar um aplicativo Microsoft, fornecer Client ID ou criar segredo. O acesso é concedido pelo seletor de arquivos do navegador somente ao arquivo escolhido. O site precisa ser aberto por HTTPS e o arquivo precisa estar disponível localmente por meio do OneDrive.
-
-O arquivo precisa conter um JSON válido no formato do sistema, com `schemaVersion: 1` e `months`. Para um arquivo inicial sem lançamentos, use `{"schemaVersion":1,"months":{}}`. Se já houver lançamentos, conecte o JSON exportado com esses dados.
-
-## Instalar como aplicativo
-
-Abra a URL HTTPS no Chrome ou Edge e escolha **Instalar página como aplicativo** no menu do navegador.
+Configure **Settings → Pages → Deploy from a branch**, selecione `main` e `/ (root)`. A aplicação começa em `index.html`.
