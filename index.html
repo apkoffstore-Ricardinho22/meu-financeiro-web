@@ -10,7 +10,6 @@
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <script src="./chart.umd.min.js"></script>
-<script src="./onedrive-config.js"></script>
 <style>
 /* ===== RESET & VARIÁVEIS ===== */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -684,8 +683,6 @@ async function idbClear(store) {
 // ===== ESTADO GLOBAL =====
 let state = {
   fileHandle: null,
-  oneDriveItemId: null,
-  oneDriveAccount: null,
   data: { schemaVersion: 1, months: {} },
   currentMonth: todayKey(),
   filters: { income: 'all', expense: 'all' },
@@ -702,116 +699,8 @@ let state = {
   }
 };
 
-// ===== ONEDRIVE CLOUD AUTH =====
-const ONE_DRIVE_SCOPES = ['User.Read', 'Files.ReadWrite.AppFolder'];
+// ===== ONE DRIVE SYNC THROUGH THE USER-SELECTED FILE =====
 const ONE_DRIVE_FILE_NAME = 'meu-financeiro.json';
-let msalClient = null;
-let msalScriptPromise = null;
-let cloudWriteQueue = Promise.resolve();
-
-function hasOneDriveClientId() {
-  return Boolean(window.MEU_FINANCEIRO_ONEDRIVE_CONFIG?.clientId);
-}
-
-async function getMsalClient() {
-  if (msalClient) return msalClient;
-  if (!window.msal?.PublicClientApplication) {
-    if (!msalScriptPromise) {
-      msalScriptPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://alcdn.msauth.net/browser/2.38.4/js/msal-browser.min.js';
-        script.onload = resolve;
-        script.onerror = () => reject(new Error('Não foi possível carregar a autenticação Microsoft'));
-        document.head.appendChild(script);
-      }).catch(error => { msalScriptPromise = null; throw error; });
-    }
-    await msalScriptPromise;
-  }
-  if (!window.msal?.PublicClientApplication) throw new Error('Biblioteca de autenticação Microsoft indisponível');
-  const clientId = window.MEU_FINANCEIRO_ONEDRIVE_CONFIG?.clientId;
-  if (!clientId) throw new Error('Falta configurar o Client ID do aplicativo Microsoft');
-  msalClient = new window.msal.PublicClientApplication({
-    auth: {
-      clientId,
-      authority: 'https://login.microsoftonline.com/consumers',
-      redirectUri: window.location.origin + window.location.pathname
-    },
-    cache: { cacheLocation: 'localStorage' }
-  });
-  return msalClient;
-}
-
-async function getOneDriveToken(interactive = false) {
-  const client = await getMsalClient();
-  let account = state.oneDriveAccount || client.getActiveAccount() || client.getAllAccounts()[0];
-  if (!account && interactive) {
-    const login = await client.loginPopup({ scopes: ONE_DRIVE_SCOPES });
-    account = login.account;
-    client.setActiveAccount(account);
-  }
-  if (!account) return null;
-  state.oneDriveAccount = account;
-  client.setActiveAccount(account);
-  try {
-    const result = await client.acquireTokenSilent({ scopes: ONE_DRIVE_SCOPES, account });
-    return result.accessToken;
-  } catch (error) {
-    if (!interactive || error.name !== 'InteractionRequiredAuthError') throw error;
-    const result = await client.acquireTokenPopup({ scopes: ONE_DRIVE_SCOPES, account });
-    return result.accessToken;
-  }
-}
-
-async function graphRequest(path, options = {}, interactive = false) {
-  const token = await getOneDriveToken(interactive);
-  if (!token) throw new Error('Entre na sua conta Microsoft para continuar');
-  const response = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) }
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    const error = new Error(response.status === 404 ? 'Arquivo não encontrado' : `OneDrive respondeu ${response.status}${detail ? `: ${detail.slice(0, 180)}` : ''}`);
-    error.status = response.status;
-    throw error;
-  }
-  return response;
-}
-
-async function readOneDriveData(itemId, interactive = false) {
-  const response = await graphRequest(`/me/drive/items/${encodeURIComponent(itemId)}/content`, {}, interactive);
-  const json = await response.json();
-  if (!validateSchema(json)) throw new Error('O arquivo meu-financeiro.json não tem um formato válido. Nenhum dado foi sobrescrito.');
-  state.oneDriveItemId = itemId;
-  state.data = json;
-  migrateData();
-  await saveAllToIndexedDB();
-  renderAll();
-}
-
-async function openOneDriveData(interactive = false) {
-  await graphRequest('/me/drive/special/approot', {}, interactive);
-  let item;
-  try {
-    const response = await graphRequest(`/me/drive/special/approot:/${ONE_DRIVE_FILE_NAME}`, {}, interactive);
-    item = await response.json();
-  } catch (error) {
-    if (error.status === 404) {
-      throw new Error('Não encontrei meu-financeiro.json em OneDrive/Aplicativos/MEU FINANCEIRO. Crie ou envie esse arquivo para a pasta e tente conectar novamente.');
-    }
-    throw error;
-  }
-  if (!item?.id) throw new Error('O OneDrive não retornou a identificação do arquivo');
-  state.oneDriveItemId = item.id;
-  if (item.size === 0) {
-    throw new Error('O arquivo meu-financeiro.json está vazio. Preencha-o com os dados do sistema antes de conectar.');
-  } else {
-    await readOneDriveData(item.id, interactive);
-  }
-  setConnUI(true);
-  showToast('Conectado ao OneDrive', 'success');
-  return true;
-}
 
 // ===== ELEMENTOS =====
 const els = {
@@ -965,48 +854,21 @@ function updateExchangeRate() {
 
 // ===== ONE_DRIVE FILE SYSTEM ACCESS =====
 async function tryAutoReconnect() {
-  if (hasOneDriveClientId()) {
-    try {
-      const client = await getMsalClient();
-      const account = client.getActiveAccount() || client.getAllAccounts()[0];
-      if (!account) return false;
-      state.oneDriveAccount = account;
-      await openOneDriveData(false);
-      return true;
-    } catch (e) {
-      console.warn('OneDrive auto-reconnect failed:', e);
-      return false;
-    }
-  }
-  // Não abrir o seletor de arquivos ao carregar a página. A conexão é iniciada pelo usuário.
+  // O seletor exige um gesto do usuário e o arquivo é escolhido ao tocar em Conectar.
   return false;
-  /* Conexão legada por arquivo local, preservada para instalações locais.
-  if (!('showOpenFilePicker' in window)) return false;
-  try {
-    const [handle] = await window.showOpenFilePicker({
-      types: [{ accept: { 'application/json': ['.json'] } }],
-      multiple: false,
-      excludeAcceptAllOption: true
-    });
-    await connectToFile(handle);
-    return true;
-  } catch (e) {
-    if (e.name !== 'AbortError' && e.name !== 'SecurityError') console.warn('Auto-reconnect failed:', e);
-    return false;
-  }
-  */
 }
 
 async function connectToFile(handle) {
   setConnUI(false);
   try {
+    if (handle.name?.toLowerCase() !== ONE_DRIVE_FILE_NAME) {
+      throw new Error(`Selecione o arquivo ${ONE_DRIVE_FILE_NAME} dentro da pasta OneDrive\\Aplicativos\\MEU FINANCEIRO.`);
+    }
     const file = await handle.getFile();
     const text = await file.text();
     const json = JSON.parse(text);
-    if (!validateSchema(json)) throw new Error('Schema inválido');
+    if (!validateSchema(json)) throw new Error('O arquivo JSON não tem o formato esperado. Nenhum dado foi carregado.');
     state.fileHandle = handle;
-    state.oneDriveItemId = null;
-    state.oneDriveAccount = null;
     state.data = json;
     migrateData();
     await saveAllToIndexedDB();
@@ -1056,26 +918,6 @@ async function loadFromFile(handle) {
 }
 
 async function writeToFile() {
-  if (state.oneDriveItemId) {
-    const itemId = state.oneDriveItemId;
-    const write = async () => {
-      const dataSnapshot = JSON.stringify(state.data, null, 2);
-      await graphRequest(`/me/drive/items/${encodeURIComponent(itemId)}/content`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: dataSnapshot
-      });
-      return true;
-    };
-    cloudWriteQueue = cloudWriteQueue.catch(() => {}).then(write);
-    try {
-      return await cloudWriteQueue;
-    } catch (e) {
-      console.error('OneDrive write error:', e);
-      showToast('Erro ao salvar no OneDrive: ' + e.message, 'error');
-      return false;
-    }
-  }
   if (!state.fileHandle) return false;
   try {
     const writable = await state.fileHandle.createWritable();
@@ -1528,33 +1370,17 @@ async function deleteTransaction(id, section) {
 
 // ===== EVENT LISTENERS =====
 els.connectBtn.addEventListener('click', async () => {
-  if (hasOneDriveClientId()) {
-    setConnUI(false);
-    try {
-      const client = await getMsalClient();
-      const account = client.getActiveAccount() || client.getAllAccounts()[0];
-      if (account) state.oneDriveAccount = account;
-      await getOneDriveToken(true);
-      await openOneDriveData(true);
-    } catch (e) {
-      console.error('OneDrive connection error:', e);
-      setConnUI(false, true);
-      showToast('Não foi possível conectar ao OneDrive: ' + e.message, 'error');
-    }
-    return;
-  }
-  if (location.hostname.endsWith('github.io')) {
-    showToast('A conexão do OneDrive ainda precisa ser configurada pelo responsável pelo aplicativo.', 'error');
-    return;
-  }
   if (!('showOpenFilePicker' in window)) {
-    showToast('Configure o aplicativo Microsoft para conectar o OneDrive neste site.', 'error');
+    showToast('Seu navegador não oferece acesso direto a arquivos. Abra o site no Chrome ou Edge para conectar o JSON do OneDrive.', 'error');
     return;
   }
   try {
+    showToast('Selecione OneDrive\\Aplicativos\\MEU FINANCEIRO\\meu-financeiro.json', 'info');
     const [handle] = await window.showOpenFilePicker({
-      types: [{ accept: { 'application/json': ['.json'] } }],
-      multiple: false
+      id: 'meu-financeiro-onedrive-json',
+      types: [{ description: 'Arquivo do Meu Financeiro', accept: { 'application/json': ['.json'] } }],
+      multiple: false,
+      excludeAcceptAllOption: true
     });
     await connectToFile(handle);
   } catch (e) {
@@ -1565,18 +1391,14 @@ els.connectBtn.addEventListener('click', async () => {
 els.exportBtn.addEventListener('click', exportJSON);
 
 els.refreshBtn.addEventListener('click', async () => {
-  try {
-    if (state.oneDriveItemId) await readOneDriveData(state.oneDriveItemId, true);
-    else if (state.fileHandle) await loadFromFile(state.fileHandle);
-  } catch (e) { showToast('Não foi possível atualizar: ' + e.message, 'error'); }
+  if (state.fileHandle) await loadFromFile(state.fileHandle);
 });
 
 els.syncNowBtn.addEventListener('click', async () => {
-  if (!state.fileHandle && !state.oneDriveItemId) return;
+  if (!state.fileHandle) return;
   setConnUI(true, false, true);
   try {
-    if (state.oneDriveItemId) await readOneDriveData(state.oneDriveItemId, true);
-    else await loadFromFile(state.fileHandle);
+    await loadFromFile(state.fileHandle);
     setConnUI(true);
   } catch (e) {
     setConnUI(false, true);

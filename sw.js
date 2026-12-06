@@ -1,10 +1,9 @@
-const CACHE_NAME = 'meu-financeiro-pages-v3';
+const CACHE_NAME = 'meu-financeiro-pages-v4';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './chart.umd.min.js',
-  './onedrive-config.js',
   './icon.svg',
   './icon-192.png',
   './icon-512.png'
